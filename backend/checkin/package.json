@@ -1,0 +1,9 @@
+{
+  "name": "entradasya-checkin",
+  "version": "1.0.0",
+  "description": "Servicio 8: Control de ingreso a eventos y validacion de QR unico",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "entradasya-auth",
+  "version": "1.0.0",
+  "description": "Servicio 2: Gestion de usuarios, roles y emision de JWT",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

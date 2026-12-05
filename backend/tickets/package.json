@@ -1,0 +1,9 @@
+{
+  "name": "entradasya-tickets",
+  "version": "1.0.0",
+  "description": "Servicio 6: Generacion de entradas, PDFs con QR en carpeta local y validacion",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

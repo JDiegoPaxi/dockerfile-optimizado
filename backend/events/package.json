@@ -1,0 +1,9 @@
+{
+  "name": "entradasya-events",
+  "version": "1.0.0",
+  "description": "Servicio 3: Catalogo de eventos, sectores y control de cupos",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

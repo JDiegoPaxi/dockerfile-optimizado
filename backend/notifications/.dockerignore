@@ -1,0 +1,13 @@
+# Nada de esto debe entrar al contexto de build ni a la imagen
+node_modules
+npm-debug.log*
+.env
+.env.*
+!.env.example
+pdfs
+Dockerfile
+Dockerfile.*
+.dockerignore
+*.md
+.git
+.vscode

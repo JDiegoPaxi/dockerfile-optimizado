@@ -1,0 +1,9 @@
+{
+  "name": "entradasya-notifications",
+  "version": "1.0.0",
+  "description": "Servicio 7: Envio de correos de confirmacion a Mailpit por SMTP",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

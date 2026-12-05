@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EntradasYa v1 — Plataforma (8 Servicios Node.js + JS Vanilla)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+
+  <!-- Barra Superior -->
+  <header class="navbar">
+    <div style="display:flex;align-items:center;gap:0.75rem;">
+      <div class="brand-logo" id="logoHomeBtn">
+        <span>Entradas<span class="red">Ya</span></span>
+        <!--<span style="color:#64748b;font-weight:400;font-size:1rem;">| v1</span>-->
+      </div>
+      <span class="brand-badge" id="modeIndicator">8 Servicios REST (Node.js)</span>
+    </div>
+
+    <nav class="nav-links">
+      <button class="nav-btn active" data-view="cartelera" id="navCartelera">Cartelera (Cliente)</button>
+      <button class="nav-btn" data-view="mis-compras" id="navMisCompras">Mis Compras y QR</button>
+      <button class="nav-btn" data-view="organizador" id="navOrganizador">Organizador</button>
+      <button class="nav-btn" data-view="portero" id="navPortero">Portero (Escáner QR)</button>
+      <button class="nav-btn" data-view="arquitectura" id="navArquitectura">Logs &amp; 8 Servicios</button>
+    </nav>
+
+    <div style="display:flex;align-items:center;gap:0.5rem;">
+      <select id="quickRoleSwitcher" class="btn-outline" title="Cambiar usuario/rol rápidamente">
+        <option value="cliente">👤 Cliente: Pablo Molina</option>
+        <option value="organizador">📊 Organizador: Sinfonik</option>
+        <option value="portero">🚪 Portero: Carlos Rojas</option>
+      </select>
+      <button class="btn-primary" id="openAuthModalBtn">Iniciar Sesión / JWT</button>
+    </div>
+  </header>
+
+  <!-- Tira de Salud de los 8 Servicios (Requisito 8.5 y Criterio 11.3) -->
+  <div class="services-strip">
+    <div class="svc-pills" id="serviceHealthStrip"></div>
+    <div style="display:flex;align-items:center;gap:0.5rem;">
+      <label style="display:flex;align-items:center;gap:0.35rem;cursor:pointer;color:#cbd5e1;" title="Criterio 11.3: La compra se completa aunque notifications esté apagado">
+        <input type="checkbox" id="toggleNotifDown" />
+        <span>Simular <code>notifications</code> apagado (Criterio 11.3)</span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Contenedor Principal de Vistas -->
+  <main class="container">
+
+    <!-- VISTA 1: CARTELERA -->
+    <section id="view-cartelera">
+      <div class="hero-banner" id="heroBannerBox">
+        <span class="hero-tag">VIVE EL EVENTO DEL AÑO · DESTACADO</span>
+        <h1 class="hero-title" id="heroTitle">MARVEL SINFÓNICO — COCHABAMBA</h1>
+        <p class="hero-meta" id="heroMeta">📅 Domingo 29 de Noviembre · 19:00 hrs · 📍 Gran Hotel Cochabamba · SINFONIK PRODUCTORA</p>
+        <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+          <button class="btn-primary" id="heroBuyBtn">Ver Sectores y Comprar Entradas</button>
+          <button class="btn-outline" id="heroPinkFloydBtn">Ir a Pink Floyd — The Wall (Mapa de Mesas)</button>
+        </div>
+      </div>
+
+      <!-- Filtros por Categoría -->
+      <div class="filter-row" id="categoryFilters"></div>
+      <!-- Filtros por Ciudad -->
+      <div class="filter-row" id="cityFilters"></div>
+
+      <!-- Buscador -->
+      <div style="margin: 1rem 0; display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+        <input type="text" id="searchInput" class="input-field" style="max-width:360px;margin-top:0;" placeholder="🔍 Buscar concierto, ciudad o productora..." />
+        <span id="eventsCountLabel" style="color:var(--text-muted);font-size:0.85rem;"></span>
+      </div>
+
+      <div class="events-grid" id="eventsGrid"></div>
+    </section>
+
+    <!-- VISTA 2: DETALLE DE EVENTO + MAPA INTERACTIVO -->
+    <section id="view-detalle" class="hidden">
+      <div style="margin-bottom:1rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
+        <button class="btn-outline" id="backToCarteleraBtn">← Volver a la cartelera</button>
+        <span style="font-size:0.82rem;color:var(--text-muted);">Flujo REST: <code>web</code> → <code>orders</code> → <code>events</code> → <code>payments</code> → <code>tickets</code> → <code>notifications</code></span>
+      </div>
+
+      <div class="seatmap-layout">
+        <!-- Mapa de Mesas y Sectores -->
+        <div>
+          <div class="venue-canvas-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;flex-wrap:wrap;gap:0.5rem;">
+              <strong style="font-size:0.95rem;color:#111827;">Haz clic en un sector del mapa para seleccionar tus entradas:</strong>
+              <div style="display:flex;gap:0.75rem;font-size:0.75rem;font-weight:700;">
+                <span style="color:#2563eb;">● VIP Escenario</span>
+                <span style="color:#ca8a04;">● Preferencia</span>
+                <span style="color:#16a34a;">● General</span>
+              </div>
+            </div>
+
+            <svg id="interactiveVenueSvg" viewBox="0 0 680 390" style="width:100%;height:auto;border:1px solid #e2e8f0;border-radius:10px;background:#ffffff;cursor:pointer;">
+              <!-- Escenario -->
+              <rect x="240" y="24" width="200" height="46" rx="8" fill="#4b5563" />
+              <text x="340" y="52" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="700">🎤 ESCENARIO PRINCIPAL</text>
+
+              <!-- Sector Izquierdo General / Preferencia -->
+              <g class="svg-sector-zone" data-zone="general">
+                <rect x="26" y="88" width="175" height="90" rx="10" fill="#f0fdf4" stroke="#22c55e" stroke-width="2" />
+                <circle cx="58" cy="118" r="12" fill="#22c55e" />
+                <text x="58" y="122" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">1</text>
+                <circle cx="96" cy="118" r="12" fill="#22c55e" />
+                <text x="96" y="122" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">2</text>
+                <circle cx="134" cy="118" r="12" fill="#eab308" />
+                <text x="134" y="122" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">21</text>
+                <circle cx="170" cy="118" r="12" fill="#eab308" />
+                <text x="170" y="122" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">20</text>
+                <text x="113" y="162" text-anchor="middle" fill="#15803d" font-size="12" font-weight="700">SECTOR GENERAL (Click)</text>
+              </g>
+
+              <!-- Sector Central VIP frente al Escenario (Mesas 40-55 azules) -->
+              <g class="svg-sector-zone" data-zone="vip">
+                <rect x="218" y="88" width="244" height="128" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-width="2.5" />
+                <circle cx="255" cy="122" r="13" fill="#3b82f6" />
+                <text x="255" y="126" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">43</text>
+                <circle cx="295" cy="122" r="13" fill="#3b82f6" />
+                <text x="295" y="126" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">42</text>
+                <circle cx="335" cy="122" r="13" fill="#3b82f6" />
+                <text x="335" y="126" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">41</text>
+                <circle cx="375" cy="122" r="13" fill="#3b82f6" />
+                <text x="375" y="126" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">40</text>
+                <circle cx="420" cy="122" r="13" fill="#3b82f6" />
+                <text x="420" y="126" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">50</text>
+
+                <circle cx="255" cy="162" r="13" fill="#3b82f6" />
+                <text x="255" y="166" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">44</text>
+                <circle cx="295" cy="162" r="13" fill="#3b82f6" />
+                <text x="295" y="166" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">45</text>
+                <circle cx="335" cy="162" r="13" fill="#3b82f6" />
+                <text x="335" y="166" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">46</text>
+                <circle cx="375" cy="162" r="13" fill="#3b82f6" />
+                <text x="375" y="166" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">52</text>
+                <circle cx="420" cy="162" r="13" fill="#3b82f6" />
+                <text x="420" y="166" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">53</text>
+
+                <text x="340" y="202" text-anchor="middle" fill="#1d4ed8" font-size="12" font-weight="700">SECTOR VIP ESCENARIO (Click)</text>
+              </g>
+
+              <!-- Sector Derecho Preferencia (Mesas 60-68 amarillas) -->
+              <g class="svg-sector-zone" data-zone="preferencia">
+                <rect x="478" y="88" width="176" height="128" rx="10" fill="#fefce8" stroke="#eab308" stroke-width="2" />
+                <circle cx="515" cy="122" r="12" fill="#eab308" />
+                <text x="515" y="126" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">61</text>
+                <circle cx="558" cy="122" r="12" fill="#eab308" />
+                <text x="558" y="126" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">62</text>
+                <circle cx="602" cy="122" r="12" fill="#eab308" />
+                <text x="602" y="126" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">63</text>
+
+                <circle cx="515" cy="162" r="12" fill="#eab308" />
+                <text x="515" y="166" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">66</text>
+                <circle cx="558" cy="162" r="12" fill="#eab308" />
+                <text x="558" y="166" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">67</text>
+                <circle cx="602" cy="162" r="12" fill="#eab308" />
+                <text x="602" y="166" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">68</text>
+                <text x="566" y="202" text-anchor="middle" fill="#a16207" font-size="12" font-weight="700">PREFERENCIA (Click)</text>
+              </g>
+
+              <!-- Barra / Bar Inferior como en la captura 486 -->
+              <g>
+                <circle cx="235" cy="262" r="4" fill="#ef3340" />
+                <circle cx="250" cy="262" r="4" fill="#ef3340" />
+                <circle cx="265" cy="262" r="4" fill="#ef3340" />
+                <circle cx="280" cy="262" r="4" fill="#ef3340" />
+                <circle cx="295" cy="262" r="4" fill="#ef3340" />
+                <circle cx="310" cy="262" r="4" fill="#ef3340" />
+                <circle cx="325" cy="262" r="4" fill="#ef3340" />
+                <circle cx="340" cy="262" r="4" fill="#ef3340" />
+                <rect x="215" y="274" width="160" height="36" rx="8" fill="#d1d5db" />
+                <text x="295" y="297" text-anchor="middle" fill="#374151" font-size="13" font-weight="700">🍸 BAR EntradasYa</text>
+              </g>
+
+              <!-- Mesas Posteriores 80-86 -->
+              <g class="svg-sector-zone" data-zone="general">
+                <rect x="415" y="264" width="238" height="58" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+                <text x="534" y="297" text-anchor="middle" fill="#334155" font-size="12" font-weight="700">BOXES GENERALES 80 - 86 (Click)</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Columna Derecha: Sectores, Función Seleccionada y Resumen de la Compra -->
+        <div>
+          <!-- Lista de Sectores con Precio y Cupo Disponible -->
+          <div class="side-panel-card">
+            <div style="font-size:0.78rem;text-transform:uppercase;color:var(--text-muted);font-weight:700;margin-bottom:0.65rem;">
+              1. Selecciona Sector (Cupos en vivo desde <code>events</code>)
+            </div>
+            <div id="detailSectorsList"></div>
+          </div>
+
+          <!-- Tarjeta FUNCIÓN SELECCIONADA (idéntica a la captura de Pink Floyd) -->
+          <div class="side-panel-card">
+            <div style="font-size:0.78rem;text-transform:uppercase;color:var(--text-muted);font-weight:700;margin-bottom:0.65rem;">
+              FUNCIÓN SELECCIONADA
+            </div>
+            <div style="display:flex;gap:0.9rem;align-items:center;">
+              <div style="background:rgba(239,51,64,0.18);border:1px solid var(--brand-red);border-radius:10px;padding:0.55rem 0.8rem;text-align:center;min-width:62px;">
+                <div id="detailDateDay" style="font-size:1.35rem;font-weight:900;color:var(--brand-red);">21</div>
+                <div id="detailDateMonth" style="font-size:0.7rem;font-weight:700;text-transform:uppercase;">NOV</div>
+              </div>
+              <div>
+                <div id="detailEventTitle" style="font-weight:800;font-size:1rem;margin-bottom:0.2rem;">PINK FLOYD</div>
+                <div id="detailEventVenue" style="font-size:0.82rem;color:var(--text-muted);">📍 Sonilum Arena</div>
+                <div id="detailEventTime" style="font-size:0.8rem;color:var(--text-muted);">🕒 21:00 · Duración: 6h</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tarjeta RESUMEN DE LA COMPRA -->
+          <div class="side-panel-card">
+            <div style="font-size:0.78rem;text-transform:uppercase;color:var(--text-muted);font-weight:700;margin-bottom:0.75rem;">
+              🛒 RESUMEN DE LA COMPRA (Máx. 6 entradas)
+            </div>
+
+            <div style="margin-bottom:0.75rem;">
+              <label style="font-size:0.8rem;color:var(--text-muted);">Cantidad de entradas (1 a 6):</label>
+              <input type="number" id="buyQuantityInput" class="input-field" min="1" max="6" value="2" />
+            </div>
+
+            <div style="margin-bottom:0.85rem;">
+              <label style="font-size:0.8rem;color:var(--text-muted);">Tarjeta para pasarela <code>payments</code> (terminada en <code>0000</code> simula rechazo):</label>
+              <select id="buyCardSelect" class="input-field">
+                <option value="4532111122228899">💳 Visa **** 8899 (Aprueba el pago)</option>
+                <option value="4532111122220000">❌ Visa **** 0000 (Simula Pago Rechazado y libera cupos)</option>
+              </select>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:0.75rem 0;border-top:1px solid var(--border-dim);margin-bottom:0.75rem;">
+              <span style="color:var(--text-muted);font-size:0.88rem;">Total a Pagar:</span>
+              <strong id="buyTotalAmount" style="font-size:1.35rem;color:#fff;">Bs. 0.00</strong>
+            </div>
+
+            <button class="btn-primary" id="confirmPurchaseBtn" style="width:100%;padding:0.8rem;font-size:0.95rem;">
+              Confirmar Compra y Generar QR
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VISTA 3: MIS COMPRAS Y DESCARGA DE ENTRADAS PDF + QR -->
+    <section id="view-mis-compras" class="hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem;flex-wrap:wrap;gap:0.75rem;">
+        <div>
+          <h2 style="font-size:1.5rem;font-weight:800;">Mis Compras y Entradas (Con Código QR)</h2>
+          <p style="color:var(--text-muted);font-size:0.88rem;">Consulta tus órdenes en <code>orders</code> y descarga tus PDFs desde la carpeta local de <code>tickets</code>.</p>
+        </div>
+        <button class="btn-outline" id="goToPorteroFromTicketsBtn">Probar un Código en Pantalla de Portero →</button>
+      </div>
+
+      <div id="myOrdersContainer"></div>
+    </section>
+
+    <!-- VISTA 4: PANEL DE ORGANIZADOR (Crear Eventos, Sectores y Ver Ingresos) -->
+    <section id="view-organizador" class="hidden">
+      <div style="display:grid;grid-template-columns: 1fr 1.35fr;gap:1.5rem;align-items:start;">
+        <div class="side-panel-card">
+          <h3 style="font-size:1.15rem;font-weight:800;margin-bottom:0.75rem;">➕ Crear Nuevo Evento en <code>events</code></h3>
+          <div style="display:flex;flex-direction:column;gap:0.65rem;">
+            <div>
+              <label style="font-size:0.78rem;color:var(--text-muted);">Nombre del Evento</label>
+              <input type="text" id="orgTitle" class="input-field" value="SODA STEREO SINFÓNICO — GIRA 2026" />
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;">
+              <div>
+                <label style="font-size:0.78rem;color:var(--text-muted);">Categoría</label>
+                <select id="orgCategory" class="input-field">
+                  <option value="Concierto">Concierto</option>
+                  <option value="Música Electrónica">Música Electrónica</option>
+                  <option value="Eventos Sociales">Eventos Sociales</option>
+                  <option value="Deportes">Deportes</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:0.78rem;color:var(--text-muted);">Ciudad</label>
+                <select id="orgCity" class="input-field">
+                  <option value="Santa Cruz de la Sierra">Santa Cruz de la Sierra</option>
+                  <option value="Cochabamba">Cochabamba</option>
+                  <option value="La Paz">La Paz</option>
+                </select>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;">
+              <div>
+                <label style="font-size:0.78rem;color:var(--text-muted);">Fecha</label>
+                <input type="date" id="orgDate" class="input-field" value="2026-12-18" />
+              </div>
+              <div>
+                <label style="font-size:0.78rem;color:var(--text-muted);">Estado Inicial</label>
+                <select id="orgStatus" class="input-field">
+                  <option value="publicado">Publicado (Visible en cartelera)</option>
+                  <option value="borrador">Borrador (Oculto al cliente)</option>
+                </select>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;">
+              <div>
+                <label style="font-size:0.78rem;color:var(--text-muted);">Precio Sector VIP (Bs.)</label>
+                <input type="number" id="orgVipPrice" class="input-field" value="240" />
+              </div>
+              <div>
+                <label style="font-size:0.78rem;color:var(--text-muted);">Cupo Sector VIP</label>
+                <input type="number" id="orgVipQuota" class="input-field" value="25" />
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;">
+              <div>
+                <label style="font-size:0.78rem;color:var(--text-muted);">Precio Sector General (Bs.)</label>
+                <input type="number" id="orgGenPrice" class="input-field" value="110" />
+              </div>
+              <div>
+                <label style="font-size:0.78rem;color:var(--text-muted);">Cupo Sector General</label>
+                <input type="number" id="orgGenQuota" class="input-field" value="60" />
+              </div>
+            </div>
+            <button class="btn-primary" id="createEventBtn" style="margin-top:0.5rem;padding:0.75rem;">
+              Publicar Evento en Servicio Events
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <h3 style="font-size:1.2rem;font-weight:800;margin-bottom:0.75rem;">📈 Ventas, Cupos e Ingresos por Evento</h3>
+          <div id="organizerEventsReport"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VISTA 5: PANTALLA DE PORTERO (Escaneo y Control de Ingreso en checkin) -->
+    <section id="view-portero" class="hidden">
+      <div style="display:grid;grid-template-columns: 1fr 1.2fr;gap:1.5rem;align-items:start;">
+        <div class="side-panel-card">
+          <h3 style="font-size:1.2rem;font-weight:800;margin-bottom:0.4rem;">🚪 Control de Puerta (Servicio <code>checkin</code>)</h3>
+          <p style="font-size:0.83rem;color:var(--text-muted);margin-bottom:1rem;">
+            Cada entrada solo puede usarse una vez. Si escaneas el mismo código por segunda vez, el sistema lo rechaza mostrando la hora exacta del primer ingreso.
+          </p>
+
+          <div style="margin-bottom:0.8rem;">
+            <label style="font-size:0.8rem;color:var(--text-muted);">1. Evento donde trabaja el portero:</label>
+            <select id="checkinEventSelect" class="input-field"></select>
+          </div>
+
+          <div style="margin-bottom:0.8rem;">
+            <label style="font-size:0.8rem;color:var(--text-muted);">2. Código QR de la Entrada (escribe o elige uno emitido):</label>
+            <input type="text" id="checkinCodeInput" class="input-field" value="EYA-PINK-1001" placeholder="Ej: EYA-PINK-1001" style="font-family:monospace;font-size:1rem;font-weight:700;" />
+          </div>
+
+          <div style="margin-bottom:1rem;">
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.35rem;">Códigos rápidos disponibles para probar:</div>
+            <div id="quickCodesList" style="display:flex;gap:0.4rem;flex-wrap:wrap;"></div>
+          </div>
+
+          <button class="btn-primary" id="scanQrBtn" style="width:100%;padding:0.85rem;font-size:0.95rem;">
+            🔍 Escanear / Validar Entrada en Puerta
+          </button>
+        </div>
+
+        <div>
+          <!-- Semáforo de Resultado en Puerta -->
+          <div id="checkinResultBanner" class="side-panel-card" style="text-align:center;padding:2rem;">
+            <div style="font-size:2.4rem;margin-bottom:0.4rem;">🎫</div>
+            <h4 style="font-size:1.15rem;font-weight:800;">Listo para escanear en puerta</h4>
+            <p style="color:var(--text-muted);font-size:0.86rem;margin-top:0.3rem;">
+              Presiona "Escanear / Validar Entrada" una vez para permitir el ingreso, y vuelve a presionarlo con el mismo código para verificar el rechazo en el segundo escaneo.
+            </p>
+          </div>
+
+          <div class="side-panel-card">
+            <h4 style="font-size:0.95rem;font-weight:800;margin-bottom:0.65rem;">Registro de Ingresos por Evento (<code>checkin</code>)</h4>
+            <div id="checkinHistoryBox"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VISTA 6: MONITOR DE LOS 8 MICROSERVICIOS, MAILPIT Y LOGS EN CONSOLA -->
+    <section id="view-arquitectura" class="hidden">
+      <div style="display:grid;grid-template-columns: 1fr 1fr;gap:1.25rem;">
+        <div class="side-panel-card">
+          <h3 style="font-size:1.05rem;font-weight:800;margin-bottom:0.6rem;">📬 Bandeja Simulada de Mailpit (Servicio <code>notifications</code>)</h3>
+          <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.75rem;">
+            En la versión 1 todos los correos se envían a Mailpit sin enviar correos reales (Requisito 4.7).
+          </p>
+          <div id="mailpitInboxList"></div>
+        </div>
+
+        <div class="side-panel-card">
+          <h3 style="font-size:1.05rem;font-weight:800;margin-bottom:0.6rem;">🖥️ Consola de Logs (Fecha, Nivel y Mensaje - Requisito 8.6)</h3>
+          <div id="consoleLogsBox" style="background:#070709;border:1px solid var(--border-dim);border-radius:8px;padding:0.75rem;font-family:monospace;font-size:0.75rem;height:320px;overflow-y:auto;line-height:1.5;"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal de Login / Registro JWT (Servicio auth) -->
+  <div id="authModal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:80;display:flex;align-items:center;justify-content:center;padding:1rem;">
+    <div class="side-panel-card" style="max-width:420px;width:100%;background:#181820;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.8rem;">
+        <h3 style="font-size:1.1rem;font-weight:800;">🔐 Servicio <code>auth</code> (JWT + Roles)</h3>
+        <button class="btn-outline" id="closeAuthModalBtn" style="padding:0.25rem 0.6rem;">✕</button>
+      </div>
+      <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.8rem;">
+        Inicia sesión o regístrate. El servicio <code>auth</code> devuelve un JWT con tu <code>id</code> y <code>role</code>.
+      </p>
+      <div style="display:flex;flex-direction:column;gap:0.6rem;">
+        <div>
+          <label style="font-size:0.78rem;color:var(--text-muted);">Nombre (para registro)</label>
+          <input type="text" id="authNameInput" class="input-field" value="Pablo Molina" />
+        </div>
+        <div>
+          <label style="font-size:0.78rem;color:var(--text-muted);">Correo electrónico</label>
+          <input type="email" id="authEmailInput" class="input-field" value="cliente@entradasya.bo" />
+        </div>
+        <div>
+          <label style="font-size:0.78rem;color:var(--text-muted);">Contraseña</label>
+          <input type="password" id="authPassInput" class="input-field" value="123456" />
+        </div>
+        <div>
+          <label style="font-size:0.78rem;color:var(--text-muted);">Rol</label>
+          <select id="authRoleSelect" class="input-field">
+            <option value="cliente">cliente</option>
+            <option value="organizador">organizador</option>
+            <option value="portero">portero</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:0.5rem;margin-top:0.5rem;">
+          <button class="btn-primary" id="doLoginBtn" style="flex:1;">Iniciar Sesión</button>
+          <button class="btn-outline" id="doRegisterBtn" style="flex:1;">Registrar Nuevo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast de Notificación -->
+  <div id="toastNotification" class="toast-box hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

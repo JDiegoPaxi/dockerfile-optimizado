@@ -1,0 +1,9 @@
+{
+  "name": "entradasya-web",
+  "version": "1.0.0",
+  "description": "Servicio 1: Interfaz web en JS Vanilla para Cliente, Organizador y Portero",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

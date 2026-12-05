@@ -1,0 +1,9 @@
+{
+  "name": "entradasya-orders",
+  "version": "1.0.0",
+  "description": "Servicio 4: Orquestador de compras de entradas",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

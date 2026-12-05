@@ -1,0 +1,60 @@
+# syntax=docker/dockerfile:1
+# =====================================================================
+#  EntradasYa v1 — servicio "events" (:3002) — imagen OPTIMIZADA (v2)
+#  Técnicas: multi-stage build, Alpine + imagen final "scratch"
+#  (estilo distroless: sin shell, sin apk, sin npm), usuario no root,
+#  .dockerignore + COPY explícito, HEALTHCHECK.
+#  Build:  docker build -f Dockerfile.optimized -t entradasya/events:2.0 .
+# =====================================================================
+ARG ALPINE_VERSION=3.22
+ARG NODE_VERSION=22
+
+# ---------------------------------------------------------------------
+# Etapa 1 · runtime: extrae SOLO el binario de Node y las librerías .so
+# que necesita (según ldd). Todo lo demás de Alpine se descarta.
+# ---------------------------------------------------------------------
+FROM alpine:${ALPINE_VERSION} AS runtime
+# icu-data-en: datos de idioma mínimos (este servicio no formatea fechas por idioma).
+ARG ICU_DATA=icu-data-en
+RUN apk add --no-cache nodejs ${ICU_DATA} \
+ && mkdir -p /rootfs/usr/bin /rootfs/usr/share /rootfs/lib /rootfs/tmp \
+ && cp /usr/bin/node /rootfs/usr/bin/ \
+ && for lib in $(ldd /usr/bin/node | awk '{for(i=1;i<=NF;i++) if ($i ~ /^\//) print $i}' | sort -u); do \
+      mkdir -p "/rootfs$(dirname "$lib")" && cp -L "$lib" "/rootfs$lib"; \
+    done \
+ && cp -a /lib/libc.musl-* /rootfs/lib/ \
+ && cp -r /usr/share/icu /rootfs/usr/share/ \
+ && chmod 1777 /rootfs/tmp
+
+# ---------------------------------------------------------------------
+# Etapa 2 · build: instala dependencias de PRODUCCIÓN y arma /app.
+# npm y su caché se quedan en esta etapa: no llegan a la imagen final.
+# ---------------------------------------------------------------------
+FROM node:${NODE_VERSION}-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund \
+ && mkdir -p node_modules
+COPY server.js ./
+
+# ---------------------------------------------------------------------
+# Etapa 3 · final: parte de "scratch" (imagen vacía, 0 bytes).
+# Solo contiene node + sus .so + el código. Sin shell = menos superficie de ataque.
+# ---------------------------------------------------------------------
+FROM scratch
+COPY --from=runtime /rootfs /
+WORKDIR /app
+COPY --from=build --chown=65532:65532 /app /app
+
+ENV NODE_ENV=production \
+    PORT=3002
+
+# Usuario sin privilegios (uid/gid 65532 = "nonroot", convención distroless)
+USER 65532:65532
+EXPOSE 3002
+
+# Sin shell ni curl en la imagen: el chequeo de salud lo hace el propio Node
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD ["/usr/bin/node", "-e", "fetch('http://127.0.0.1:3002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+
+ENTRYPOINT ["/usr/bin/node", "server.js"]
